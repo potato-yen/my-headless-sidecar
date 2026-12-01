@@ -1,58 +1,64 @@
-# Headless Sidecar
+# sidecar
 
-輕量的 macOS Sidecar 自動連線工具，讓內建螢幕損壞或無頭運行的 MacBook，在使用者登入後自動連接指定 iPad 作為延伸顯示器，並在斷線後自動嘗試重連。
+English · [繁體中文](README_zh.md)
 
-接有實體外接螢幕時，會暫停自動連接 iPad；拔除後恢復偵測與重連。已連上的 iPad 不會被主動中斷。
+Automatically connect your iPad as an additional Mac display after login. Designed for MacBooks with an unusable built-in screen: use a physical monitor at home and an iPad when away.
 
-## 前置條件
+When a physical external monitor is attached, automatic iPad connection pauses. Disconnect the monitor to resume. Existing Sidecar sessions are preserved.
 
-- 支援 Sidecar 的 Mac/iPad、已設定好 macOS 原生 Sidecar（相同 Apple Account 等條件）。
-- macOS 與 Xcode Command Line Tools（`swiftc`、`swift`）；不會自動安裝工具。
-- 使用者已登入 Aqua 桌面。LaunchAgent 無法代替 FileVault 解鎖或登入，不能在登入前建立畫面。
-- 有線連線需先完成 USB 信任；無線連線需啟用 Apple Sidecar 所需的 Wi-Fi、Bluetooth、Handoff 等條件。
+## Requirements
 
-## 安裝
+- A Mac and iPad that support Apple's Sidecar and can connect using the native macOS controls.
+- Xcode Command Line Tools for the initial source build.
+- A logged-in macOS desktop session. This tool cannot unlock FileVault or log in for you.
+- Keep the MacBook lid open when using the iPad without a physical monitor. Disconnecting the last monitor with the lid closed can put the Mac to sleep.
+- For wireless use, enable the Wi-Fi, Bluetooth, Handoff and account settings required by Apple Sidecar. For wired use, first trust the Mac on the iPad.
 
-在 Terminal 進入專案目錄後執行：
-
-```sh
-./install.sh
-```
-
-首次安裝會引導你完成：
-
-1. 偵測可達的 iPad，輸入編號選擇目標。只有一台時，按 Enter 即可選取。
-2. 選擇自動、無線或有線模式。
-3. 確認並儲存，啟動背景服務；之後登入會自動啟動。
-
-找不到裝置時，請開蓋解鎖 iPad，確認 Wi-Fi、藍牙等連線條件，再輸入 `r` 重新偵測。輸入 `q` 或取消最後確認，可保留原設定。同名裝置需先重新命名才能選取。
-
-重新安裝會保留既有有效設定並啟動服務，不重問。只安裝、不啟動可執行 `./install.sh --no-start`，稍後再執行設定流程。
-
-## 重新設定
+## Install and enable
 
 ```sh
-./sidecar.sh setup
+brew install potato-yen/tap/sidecar
+sidecar setup
 ```
 
-選擇新的 iPad 或連線模式，確認儲存後會自動重新啟動背景服務。模式選單預選目前設定；取消不會重新啟動服務。
+The setup wizard discovers reachable iPads, asks you to select a device and connection mode, and saves your choices. Press Enter to accept a single detected iPad, or enter its number when multiple devices are listed. Use `r` to retry discovery and `q` to cancel.
 
-預設每 5 秒輪詢，失敗退避上限為 60 秒。進階設定仍保留於 `~/Library/Application Support/HeadlessSidecar/config.sh`；手動修改後需執行 `./sidecar.sh restart`。安裝不需 sudo。
+Confirming setup starts the background service and enables it at login. With a physical monitor attached, the service waits without requesting an iPad connection. Open and unlock your iPad, keep the MacBook open, then disconnect the monitor to try the portable setup.
 
-## 管理
+Run `sidecar setup` again to change the target or mode. Existing settings are retained across package upgrades.
+
+## Commands
 
 ```sh
-./sidecar.sh setup     # 互動選擇 iPad 與連線模式
-./sidecar.sh start     # 已載入時不重複啟動
-./sidecar.sh stop
-./sidecar.sh restart
-./sidecar.sh status    # 查詢背景程序與連線狀態
-./sidecar.sh devices   # 即使服務停止也能查詢
-./sidecar.sh displays  # 查詢是否偵測到實體外接螢幕
-./sidecar.sh logs      # 最近一小時的狀態日誌
-./uninstall.sh         # 停止程序並移除 LaunchAgent、執行檔；保留設定
-./uninstall.sh --purge # 連設定一併移除
+sidecar --help        # List available commands
+sidecar --version     # Show the installed version
+sidecar setup         # Select an iPad and mode; enable/restart the service
+sidecar start         # Start now and enable at login
+sidecar stop          # Stop until the next login
+sidecar restart       # Apply settings changes or a package upgrade
+sidecar status        # Show service, monitor and iPad connection status
+sidecar devices       # List reachable and connected iPads
+sidecar displays      # Check whether a physical external monitor is detected
+sidecar logs          # Show recent service logs
 ```
 
-`stop` 會卸載當前工作，但 plist 保留，因此下次登入仍會啟動。永久停用請卸載。Unified Log 的既有記錄由 macOS 管理，不會由卸載腳本刪除。
+Settings are stored in `~/Library/Application Support/HeadlessSidecar/config.sh`. Advanced users can change `POLL_INTERVAL` (default: 5 seconds) and `BACKOFF_MAX` (default: 60 seconds), then run `sidecar restart`.
 
+## Update
+
+```sh
+brew update
+brew upgrade sidecar
+sidecar restart
+```
+
+## Uninstall
+
+Remove the user service first, then the Homebrew package:
+
+```sh
+sidecar uninstall
+brew uninstall sidecar
+```
+
+To also remove saved settings, use `sidecar uninstall --purge` before removing the package. Removing the service does not disconnect an existing Sidecar session.
