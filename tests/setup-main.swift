@@ -10,7 +10,7 @@ func check(_ value: Bool) { precondition(value) }
         var scans = devices; var input = answers
         return try interactiveSetup(config: config, environment: ["POLL_INTERVAL":"7"], discover: {
             scans.removeFirst()
-        }, read: { input.isEmpty ? nil : input.removeFirst() }, write: { _ in })
+        }, read: { input.isEmpty ? nil : input.removeFirst() }, write: { _ in }, prompt: { _ in })
     }
     let name = "Joe's iPad $(touch /tmp/never-run)"
     check(try run([[name]], ["", "2", ""]))
@@ -29,7 +29,7 @@ func check(_ value: Bool) { precondition(value) }
     check(!(try run([["one"]], [])))
     var recoveryAnswers = ["", "", ""]
     check(try interactiveSetup(config: config, environment: ["POLL_INTERVAL":"0", "BACKOFF_MAX":"bad"], discover: { ["one"] },
-                               read: { recoveryAnswers.removeFirst() }, write: { _ in }))
+                               read: { recoveryAnswers.removeFirst() }, write: { _ in }, prompt: { _ in }))
     check(try String(contentsOf: config, encoding: .utf8).contains("POLL_INTERVAL=5.0"))
     print("All interactive setup tests passed")
  }

@@ -3,9 +3,10 @@ import Foundation
 // Discovery and terminal I/O are injected so the workflow can be tested without Sidecar.
 @discardableResult
 func interactiveSetup(config: URL, environment: [String: String], discover: () throws -> [String],
-                      read: () -> String? = { readLine() }, write: (String) -> Void = { print($0) }) throws -> Bool {
-    func answer(_ prompt: String) -> String? {
-        write(prompt)
+                      read: () -> String? = { readLine() }, write: (String) -> Void = { print($0) },
+                      prompt: (String) -> Void = { FileHandle.standardOutput.write(Data(($0 + " ").utf8)) }) throws -> Bool {
+    func answer(_ question: String) -> String? {
+        prompt(question)
         return read()?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
     write("Headless Sidecar 設定（輸入 q 取消，原設定不變）")
