@@ -1,4 +1,4 @@
-# sidecar
+# My Headless Sidecar
 
 English · [繁體中文](README_zh.md)
 
