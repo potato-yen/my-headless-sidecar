@@ -1,5 +1,16 @@
-.DS_store
+# Local configuration and secrets
+config.sh
+.env
+.env.*
+!.env.example
+
+# Runtime artifacts
+logs/
+*.log
 .build/
+
+# macOS
+.DS_Store
 
 # Local development notes and implementation plans
 docs/development.md
