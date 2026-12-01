@@ -37,8 +37,8 @@ ruby "$helper" validate-tag v1.2.3
 for tag in v1.2 v1.2.3-rc1 v01.2.3 v1.2.3.4 v1.2.3x; do reject ruby "$helper" validate-tag "$tag"; done
 sha=$(printf archive | shasum -a 256 | cut -d ' ' -f 1)
 ruby "$helper" render v1.2.3 "$sha" "$task_tmp/new.rb"
-rg -q '@SIDECAR_RUNTIME@' "$task_tmp/new.rb"
-if rg -q '@VERSION@|@SHA256@' "$task_tmp/new.rb"; then fail 'Unreplaced formula fields'; fi
+grep -Fq '@SIDECAR_RUNTIME@' "$task_tmp/new.rb"
+if grep -Eq '@VERSION@|@SHA256@' "$task_tmp/new.rb"; then fail 'Unreplaced formula fields'; fi
 ruby -c "$task_tmp/new.rb"
 [[ $(ruby "$helper" check-update v1.2.3 "$task_tmp/new.rb" "$task_tmp/new.rb") == unchanged ]]
 sed 's/v1.2.3.tar.gz/v1.2.2.tar.gz/' "$task_tmp/new.rb" > "$task_tmp/old.rb"
@@ -94,7 +94,7 @@ MOCK
 chmod +x "$task_tmp/mock-bin/gh"
 export GH_CALLS="$task_tmp/gh-calls" GITHUB_REPOSITORY=example/source RELEASE_TAG=v1.2.3
 PATH="$task_tmp/mock-bin:$PATH" bash "$task_tmp/create-release.sh"
-rg -q -- '--verify-tag.*--generate-notes.*--latest=false' "$GH_CALLS"
+grep -Eq -- '--verify-tag.*--generate-notes.*--latest=false' "$GH_CALLS"
 rm "$GH_CALLS"
 EXISTING_RELEASE=$'false\tfalse' PATH="$task_tmp/mock-bin:$PATH" bash "$task_tmp/create-release.sh"
 [[ ! -e "$GH_CALLS" ]]

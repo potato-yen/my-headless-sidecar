@@ -17,7 +17,7 @@ MOCK
 chmod +x "$task_tmp/bin/launchctl"
 export PATH="$task_tmp/bin:$PATH"
 cli="$PWD/.build/package/bin/sidecar"
-"$cli" --help | rg 'setup' >/dev/null
+"$cli" --help | grep -q 'setup'
 [[ $("$cli" --version) == "sidecar $(./scripts/version.sh)" ]]
 if "$cli" unknown; then exit 1; fi
 if "$cli" start; then exit 1; fi
