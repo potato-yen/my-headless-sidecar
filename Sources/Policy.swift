@@ -39,3 +39,8 @@ struct RetryPolicy {
     }
     mutating func reset() { delay = 0 }
 }
+enum TargetState { case connected, ready, unavailable }
+func targetState(name: String, reachable: [String], connected: [String]) -> TargetState {
+    if connected.contains(name) { return .connected }
+    return reachable.filter { $0 == name }.count == 1 ? .ready : .unavailable
+}
