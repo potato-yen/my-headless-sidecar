@@ -16,7 +16,8 @@ case ${1:-status} in
         launchctl print "$service" || { echo 'Background service is not loaded' >&2; exit 1; }
         "$app/run.sh" snapshot
         ;;
+    displays) "$app/run.sh" displays ;;
     devices) "$app/run.sh" snapshot ;;
     logs) /usr/bin/log show --last 1h --style compact --predicate 'eventMessage BEGINSWITH "HeadlessSidecar:"' ;;
-    *) echo 'Usage: ./sidecar.sh start|stop|restart|status|devices|logs' >&2; exit 1 ;;
+    *) echo 'Usage: ./sidecar.sh start|stop|restart|status|devices|displays|logs' >&2; exit 1 ;;
 esac

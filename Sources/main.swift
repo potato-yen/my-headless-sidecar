@@ -34,9 +34,16 @@ func daemon(_ settings: Settings) {
     while true {
         var delay = settings.poll
         do {
-            let state = try JSONDecoder().decode(Snapshot.self, from: worker("_snapshot"))
-            let target = targetState(name: settings.name, reachable: state.reachable, connected: state.connected)
-            if target == .connected {
+            let displays = try JSONDecoder().decode(DisplayStatus.self, from: worker("_displays"))
+            // Avoid even querying Sidecar while a physical monitor supplies the screen.
+            let state = displays.physicalExternalDisplay
+                ? Snapshot(reachable: [], connected: [])
+                : try JSONDecoder().decode(Snapshot.self, from: worker("_snapshot"))
+            let target = automaticTargetState(name: settings.name, reachable: state.reachable, connected: state.connected,
+                                              externalDisplay: displays.physicalExternalDisplay)
+            if target == .paused {
+                log("paused: physical external display connected"); retry.reset()
+            } else if target == .connected {
                 log("connected: \(settings.name)"); retry.reset()
             } else if target == .ready {
                 _ = try worker("_connect")
@@ -55,16 +62,25 @@ func daemon(_ settings: Settings) {
 do {
     let command = CommandLine.arguments.dropFirst().first ?? "help"
     switch command {
+    case "displays":
+        print(String(decoding: try worker("_displays"), as: UTF8.self), terminator: "")
+    case "_displays":
+        let data = try JSONEncoder().encode(displayStatus())
+        print(String(decoding: data, as: UTF8.self))
     case "snapshot":
         print(String(decoding: try worker("_snapshot"), as: UTF8.self), terminator: "")
     case "_snapshot":
         let data = try JSONEncoder().encode(Sidecar().snapshot())
         print(String(decoding: data, as: UTF8.self))
     case "connect": _ = try worker("_connect")
-    case "_connect": try Sidecar().connect(Settings(values: ProcessInfo.processInfo.environment))
+    case "_connect":
+        // Recheck immediately before a request if a monitor was attached mid-poll.
+        if try !displayStatus().physicalExternalDisplay {
+            try Sidecar().connect(Settings(values: ProcessInfo.processInfo.environment))
+        }
     case "validate": _ = try Settings(values: ProcessInfo.processInfo.environment)
     case "daemon": daemon(try Settings(values: ProcessInfo.processInfo.environment))
-    default: print("Usage: headless-sidecar snapshot|connect|daemon"); exit(1)
+    default: print("Usage: headless-sidecar snapshot|displays|connect|daemon"); exit(1)
     }
 } catch {
     FileHandle.standardError.write(Data("\(error)\n".utf8)); exit(1)

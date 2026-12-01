@@ -38,3 +38,13 @@ bash -n install.sh uninstall.sh sidecar.sh scripts/*.sh tests/*.sh
 5. 關閉 iPad 或使其離開可達範圍，預期自動退避、無大量重複日誌、Activity Monitor 中 CPU 接近閒置。恢復可達後預期在退避上限加操作耗時內重新嘗試，實際恢復畫面。
 6. 登出再登入，預期 `status` 顯示 launchd 有 PID 且連線恢復。使用錯誤名稱測試不可達，再改正並 restart 測試恢復。
 7. 執行卸載，預期 `launchctl print gui/$(id -u)/local.headless-sidecar` 失敗、plist 已移除、Activity Monitor 無 daemon/worker。再次登入不應自動重啟。卸載不主動斷開既有 Sidecar 工作階段。
+
+## 外接螢幕暫停策略
+
+使用 CoreGraphics online display list（包含睡眠中的顯示器）排除 builtin，再以 vendor/product 對照 IOKit 實體 framebuffer 的顯示器資訊。Apple Silicon 使用 IOMobileFramebuffer DisplayAttributes，Intel 使用 IODisplayConnect。Sidecar 等虛擬顯示器沒有相符的實體硬體條目，不會單獨觸發暫停。只讀查詢，不調整解析度、排列或既有連線。
+
+這些 IOKit 屬性屬於系統實作細節，跨版本與 DisplayLink 等轉接方案尚未驗證；無法辨識的螢幕可能不會觸發暫停。vendor/product 比對也不能區分具有相同識別值的虛擬裝置。查詢報錯時不發起連線，採用既有退避。
+
+實體螢幕存在時每個 POLL_INTERVAL 查詢一次，重設重試退避且不呼叫 Sidecar API；拔除後下一次輪詢恢復正常連線策略。真正發出連線請求前再檢查一次，降低熱插拔競態；查詢與請求之間仍可能有極短的競態。已有 Sidecar 工作階段時不主動中斷。
+
+手動驗收：接著家中螢幕執行 `sidecar.sh displays` 應得到 true，服務日誌應出現 paused 且不再觸發連線失敗彈窗。保持至少一分鐘驗證。開蓋、解鎖 iPad，再拔除實體外接螢幕，預期 displays 為 false 並恢復連線；Sidecar 連上後仍應為 false。再次接回實體螢幕，既有 Sidecar 不應被中斷。拔線及 Sidecar 同時存在的情境需真機驗收，勿以純策略測試取代。

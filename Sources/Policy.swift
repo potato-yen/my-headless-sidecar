@@ -39,8 +39,16 @@ struct RetryPolicy {
     }
     mutating func reset() { delay = 0 }
 }
-enum TargetState { case connected, ready, unavailable }
+enum TargetState { case connected, ready, unavailable, paused }
 func targetState(name: String, reachable: [String], connected: [String]) -> TargetState {
     if connected.contains(name) { return .connected }
     return reachable.filter { $0 == name }.count == 1 ? .ready : .unavailable
+}
+struct DisplayIdentity: Hashable { let vendor: UInt32; let product: UInt32 }
+struct OnlineDisplay { let identity: DisplayIdentity; let builtin: Bool }
+func hasPhysicalExternalDisplay(online: [OnlineDisplay], hardware: Set<DisplayIdentity>) -> Bool {
+    online.contains { !$0.builtin && hardware.contains($0.identity) }
+}
+func automaticTargetState(name: String, reachable: [String], connected: [String], externalDisplay: Bool) -> TargetState {
+    externalDisplay ? .paused : targetState(name: name, reachable: reachable, connected: connected)
 }

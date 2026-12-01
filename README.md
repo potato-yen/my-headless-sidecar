@@ -2,6 +2,8 @@
 
 輕量的 macOS Sidecar 自動連線工具，讓內建螢幕損壞或無頭運行的 MacBook，在使用者登入後自動連接指定 iPad 作為延伸顯示器，並在斷線後自動嘗試重連。
 
+接有實體外接螢幕時，會暫停自動連接 iPad；拔除後恢復偵測與重連。已連上的 iPad 不會被主動中斷。
+
 ## 前置條件
 
 - 支援 Sidecar 的 Mac/iPad、已設定好 macOS 原生 Sidecar（相同 Apple Account 等條件）。
@@ -50,6 +52,7 @@ BACKOFF_MAX=60
 ./sidecar.sh restart
 ./sidecar.sh status    # 查詢背景程序與連線狀態
 ./sidecar.sh devices   # 即使服務停止也能查詢
+./sidecar.sh displays  # 查詢是否偵測到實體外接螢幕
 ./sidecar.sh logs      # 最近一小時的狀態日誌
 ./uninstall.sh         # 停止程序並移除 LaunchAgent、執行檔；保留設定
 ./uninstall.sh --purge # 連設定一併移除
