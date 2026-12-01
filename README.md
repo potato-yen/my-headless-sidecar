@@ -6,6 +6,14 @@ Automatically connect your iPad as an additional Mac display after login. Design
 
 When a physical external monitor is attached, automatic iPad connection pauses. Disconnect the monitor to resume. Existing Sidecar sessions are preserved.
 
+## Why CLI-first?
+
+A display recovery tool should not depend on a working display.
+
+Sidecar is designed to remain operable even when your Mac has no usable screen. Its background service can be controlled directly from a terminal, through blind keyboard navigation, or remotely via SSH.
+
+No GUI, no virtual display, no third-party display management software. Just automatic Sidecar connections with manual control when you need it.
+
 ## Requirements
 
 - A Mac and iPad that support Apple's Sidecar and can connect using the native macOS controls.
