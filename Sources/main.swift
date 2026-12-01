@@ -78,9 +78,16 @@ do {
         if try !displayStatus().physicalExternalDisplay {
             try Sidecar().connect(Settings(values: ProcessInfo.processInfo.environment))
         }
+    case "setup":
+        guard CommandLine.arguments.count == 3 else { throw Failure.message("setup requires config path") }
+        let saved = try interactiveSetup(config: URL(fileURLWithPath: CommandLine.arguments[2]),
+                                         environment: ProcessInfo.processInfo.environment, discover: {
+            try JSONDecoder().decode(Snapshot.self, from: worker("_snapshot")).reachable
+        })
+        if !saved { print("已取消，設定未變更。背景服務未重新啟動。"); exit(2) }
     case "validate": _ = try Settings(values: ProcessInfo.processInfo.environment)
     case "daemon": daemon(try Settings(values: ProcessInfo.processInfo.environment))
-    default: print("Usage: headless-sidecar snapshot|displays|connect|daemon"); exit(1)
+    default: print("Usage: headless-sidecar snapshot|displays|connect|daemon|setup <config-path>"); exit(1)
     }
 } catch {
     FileHandle.standardError.write(Data("\(error)\n".utf8)); exit(1)

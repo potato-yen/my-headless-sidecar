@@ -13,40 +13,36 @@
 
 ## 安裝
 
-```sh
-./install.sh --no-start
-open -e "$HOME/Library/Application Support/HeadlessSidecar/config.sh"
-# 設定 IPAD_NAME 後：
-./sidecar.sh devices
-./sidecar.sh start
-./sidecar.sh status
-```
-
-`devices` 列出可達裝置（`reachable`）與已連線裝置（`connected`），請將目標裝置名稱完整複製到設定。
-
-安裝位置為 `~/Library/Application Support/HeadlessSidecar`；LaunchAgent 為 `~/Library/LaunchAgents/local.headless-sidecar.plist`。重新安裝會停止既有程序、重編譯並保留設定；一般 `./install.sh` 安裝後啟動，`--no-start` 保持停止。第一次尚未填寫名稱時，一般安裝會回報需設定而不啟動。全程不需 sudo。
-
-編輯設定檔，指定 iPad 名稱及連線模式：
+在 Terminal 進入專案目錄後執行：
 
 ```sh
-IPAD_NAME='My iPad'
-CONNECTION_MODE=auto
-POLL_INTERVAL=5
-BACKOFF_MAX=60
+./install.sh
 ```
 
-| 項目 | 行為 |
-| --- | --- |
-| `IPAD_NAME` | 必填、區分大小寫的完整名稱；同名多台可達時拒絕盲選 |
-| `CONNECTION_MODE` | `wired`、`wireless` 或 `auto`，預設 `auto` |
-| `POLL_INTERVAL` | 正常輪詢秒數，預設 5；範圍 1–86400，可含小數 |
-| `BACKOFF_MAX` | 失敗等待秒數上限，預設 60；範圍 1–86400 |
+首次安裝會引導你完成：
 
-修改設定後執行 `./sidecar.sh restart`。
+1. 偵測可達的 iPad，輸入編號選擇目標。只有一台時，按 Enter 即可選取。
+2. 選擇自動、無線或有線模式。
+3. 確認並儲存，啟動背景服務；之後登入會自動啟動。
+
+找不到裝置時，請開蓋解鎖 iPad，確認 Wi-Fi、藍牙等連線條件，再輸入 `r` 重新偵測。輸入 `q` 或取消最後確認，可保留原設定。同名裝置需先重新命名才能選取。
+
+重新安裝會保留既有有效設定並啟動服務，不重問。只安裝、不啟動可執行 `./install.sh --no-start`，稍後再執行設定流程。
+
+## 重新設定
+
+```sh
+./sidecar.sh setup
+```
+
+選擇新的 iPad 或連線模式，確認儲存後會自動重新啟動背景服務。模式選單預選目前設定；取消不會重新啟動服務。
+
+預設每 5 秒輪詢，失敗退避上限為 60 秒。進階設定仍保留於 `~/Library/Application Support/HeadlessSidecar/config.sh`；手動修改後需執行 `./sidecar.sh restart`。安裝不需 sudo。
 
 ## 管理
 
 ```sh
+./sidecar.sh setup     # 互動選擇 iPad 與連線模式
 ./sidecar.sh start     # 已載入時不重複啟動
 ./sidecar.sh stop
 ./sidecar.sh restart

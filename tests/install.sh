@@ -23,6 +23,29 @@ plist="$HOME/Library/LaunchAgents/local.headless-sidecar.plist"
 printf "IPAD_NAME='Preserved iPad'\n" > "$app/config.sh"
 ./install.sh --no-start
 [[ $(cat "$app/config.sh") == "IPAD_NAME='Preserved iPad'" ]]
+# Verify the installed runner forwards setup's path and cancellation does not restart.
+cp "$app/headless-sidecar" "$task_tmp/native"
+cat > "$app/headless-sidecar" <<'MOCK'
+#!/bin/bash
+[[ $1 == setup && $2 == "$HOME/Library/Application Support/HeadlessSidecar/config.sh" ]] || exit 98
+touch "$HOME/setup-invoked"
+exit 2
+MOCK
+chmod +x "$app/headless-sidecar"
+set +e
+./sidecar.sh setup
+setup_result=$?
+set -e
+[[ $setup_result == 2 && -f "$HOME/setup-invoked" ]]
+[[ $(cat "$app/config.sh") == "IPAD_NAME='Preserved iPad'" ]]
+rm "$HOME/setup-invoked"
+printf "IPAD_NAME='\n" > "$app/config.sh"
+set +e
+./sidecar.sh setup
+setup_result=$?
+set -e
+[[ $setup_result == 2 && -f "$HOME/setup-invoked" ]]
+cp "$task_tmp/native" "$app/headless-sidecar"
 printf "IPAD_NAME='x'\nPOLL_INTERVAL=0\n" > "$app/config.sh"
 if ./sidecar.sh start; then echo 'Invalid configuration accepted' >&2; exit 1; fi
 ./uninstall.sh

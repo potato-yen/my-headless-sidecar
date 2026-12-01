@@ -19,7 +19,16 @@ if [[ ! -e "$app/config.sh" ]]; then cp "$root/config.example.sh" "$app/config.s
 swift -module-cache-path "$root/.build/module-cache" "$root/scripts/plist.swift" "$app/run.sh" "$plist"
 plutil -lint "$plist"
 if [[ ${1:-} != --no-start ]]; then
+    if ! "$app/run.sh" validate >/dev/null 2>&1; then
+        if [[ -t 0 ]]; then
+            "$app/run.sh" setup "$app/config.sh"
+        else
+            echo 'Run ./sidecar.sh setup in a terminal to select your iPad.' >&2
+            exit 1
+        fi
+    fi
     "$app/run.sh" validate
     launchctl bootstrap "gui/$(id -u)" "$plist"
+    echo "背景服務已啟動；接有實體外接螢幕時會暫停自動連線。"
 fi
 echo "Installed. Configuration: $app/config.sh"

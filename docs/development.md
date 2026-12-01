@@ -48,3 +48,11 @@ bash -n install.sh uninstall.sh sidecar.sh scripts/*.sh tests/*.sh
 實體螢幕存在時每個 POLL_INTERVAL 查詢一次，重設重試退避且不呼叫 Sidecar API；拔除後下一次輪詢恢復正常連線策略。真正發出連線請求前再檢查一次，降低熱插拔競態；查詢與請求之間仍可能有極短的競態。已有 Sidecar 工作階段時不主動中斷。
 
 手動驗收：接著家中螢幕執行 `sidecar.sh displays` 應得到 true，服務日誌應出現 paused 且不再觸發連線失敗彈窗。保持至少一分鐘驗證。開蓋、解鎖 iPad，再拔除實體外接螢幕，預期 displays 為 false 並恢復連線；Sidecar 連上後仍應為 false。再次接回實體螢幕，既有 Sidecar 不應被中斷。拔線及 Sidecar 同時存在的情境需真機驗收，勿以純策略測試取代。
+
+## 互動設定
+
+`Setup.swift` 使用注入的裝置偵測及輸入輸出進行測試，不呼叫連線 API。第一次安裝若設定無效且 stdin 為 terminal，執行互動流程；非互動安裝回傳非零並提示使用 setup。`--no-start` 不讀取輸入。獨立 setup 在確認儲存後才重啟服務，取消或 EOF 不改設定、不重啟。
+
+自動測試涵蓋單台預選、多台編號、無裝置後重新偵測、無效輸入、同名裝置、取消與 EOF、保留輪詢設定，以及含 apostrophe 與 shell substitution 字元的名稱能安全載入。設定以原子寫入替換，權限 0600；設定目標以名稱識別，並非 Apple 帳號配對或固定硬體 ID。
+
+手動驗收：首次無設定時執行 install，確認能依序選擇裝置、模式、確認後啟動。執行 setup 選擇 q，確認設定及服務不變；重新執行並儲存後確認服務重啟。這些互動不會主動連線，但完成後啟動的 daemon 會依現有策略嘗試連線。
