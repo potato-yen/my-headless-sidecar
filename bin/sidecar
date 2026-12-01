@@ -1,0 +1,91 @@
+#!/bin/bash
+set -euo pipefail
+version=0.1.0
+runtime='@SIDECAR_RUNTIME@'
+if [[ $runtime == @* ]]; then
+    entry="${BASH_SOURCE[0]}"
+    while [[ -L $entry ]]; do
+        parent="$(cd "$(dirname "$entry")" && pwd)"
+        entry="$(readlink "$entry")"
+        [[ $entry == /* ]] || entry="$parent/$entry"
+    done
+    base="$(cd "$(dirname "$entry")/.." && pwd)"
+    runtime="$base/libexec/sidecar"
+    if [[ ! -x "$runtime/headless-sidecar" ]]; then runtime="$base/.build/package/libexec/sidecar"; fi
+fi
+app="$HOME/Library/Application Support/HeadlessSidecar"
+plist="$HOME/Library/LaunchAgents/local.headless-sidecar.plist"
+service="gui/$(id -u)/local.headless-sidecar"
+help() {
+    cat <<'HELP'
+Usage: sidecar <command>
+
+  setup               Select an iPad and connection mode, then start the service
+  start               Enable the service now and at login
+  stop                Stop the service until next login
+  restart             Restart the service after settings changes or upgrades
+  status              Show service and Sidecar connection status
+  devices             List reachable and connected iPads
+  displays            Check for a physical external display
+  logs                Show recent service logs
+  uninstall [--purge]  Remove user service; --purge also removes settings
+  --help              Show this help
+  --version           Show version
+
+With a physical external display attached, automatic connection is paused.
+Remove the package itself with: brew uninstall sidecar
+HELP
+}
+command=${1:---help}
+case $command in
+    --help|-h|help) help; exit 0 ;;
+    --version|-V) echo "sidecar $version"; exit 0 ;;
+esac
+if [[ $command == uninstall ]]; then
+    [[ $# == 1 || ( $# == 2 && $2 == --purge ) ]] || { help >&2; exit 1; }
+else
+    [[ $# == 1 ]] || { help >&2; exit 1; }
+fi
+run() { "$runtime/run.sh" "$@"; }
+stop() {
+    if launchctl print "$service" >/dev/null 2>&1; then launchctl bootout "$service"; fi
+}
+start() {
+    [[ -f "$app/config.sh" ]] || { echo 'Run sidecar setup first.' >&2; return 1; }
+    run validate
+    umask 077
+    mkdir -p "$(dirname "$plist")"
+    "$runtime/headless-sidecar" agent-plist "$runtime/run.sh" "$plist"
+    if ! launchctl print "$service" >/dev/null 2>&1; then launchctl bootstrap "gui/$(id -u)" "$plist"; fi
+}
+case $command in
+    setup)
+        [[ -x "$runtime/headless-sidecar" ]] || { echo 'Build or install sidecar first.' >&2; exit 1; }
+        umask 077
+        mkdir -p "$app"
+        if [[ ! -e "$app/config.sh" ]]; then cp "$runtime/config.example.sh" "$app/config.sh"; fi
+        run setup "$app/config.sh"
+        stop
+        start
+        echo 'Service enabled. Automatic connection pauses while a physical external display is attached.'
+        ;;
+    start) start ;;
+    stop) stop ;;
+    restart) stop; start ;;
+    status)
+        launchctl print "$service" || { echo 'Service is not loaded. Run sidecar start.' >&2; exit 1; }
+        run displays
+        run snapshot
+        ;;
+    devices) run snapshot ;;
+    displays) run displays ;;
+    logs) /usr/bin/log show --last 1h --style compact --predicate 'eventMessage BEGINSWITH "HeadlessSidecar:"' ;;
+    uninstall)
+        stop
+        rm -f "$plist" "$app/headless-sidecar" "$app/run.sh" "$app/SidecarLauncher-LICENSE" "$app/SidecarLauncher-NOTICE.md"
+        if [[ ${2:-} == --purge ]]; then rm -f "$app/config.sh"; fi
+        rmdir "$app" 2>/dev/null || true
+        echo 'User service removed. To remove the package: brew uninstall sidecar'
+        ;;
+    *) help >&2; exit 1 ;;
+esac

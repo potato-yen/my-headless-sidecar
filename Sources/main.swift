@@ -78,6 +78,9 @@ do {
         if try !displayStatus().physicalExternalDisplay {
             try Sidecar().connect(Settings(values: ProcessInfo.processInfo.environment))
         }
+    case "agent-plist":
+        guard CommandLine.arguments.count == 4 else { throw Failure.message("agent-plist requires runner and destination") }
+        try writeLaunchAgent(runner: CommandLine.arguments[2], destination: CommandLine.arguments[3])
     case "setup":
         guard CommandLine.arguments.count == 3 else { throw Failure.message("setup requires config path") }
         let saved = try interactiveSetup(config: URL(fileURLWithPath: CommandLine.arguments[2]),
