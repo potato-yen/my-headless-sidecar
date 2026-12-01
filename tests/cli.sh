@@ -18,7 +18,7 @@ chmod +x "$task_tmp/bin/launchctl"
 export PATH="$task_tmp/bin:$PATH"
 cli="$PWD/.build/package/bin/sidecar"
 "$cli" --help | rg 'setup' >/dev/null
-[[ $("$cli" --version) == 'sidecar 0.1.0' ]]
+[[ $("$cli" --version) == "sidecar $(./scripts/version.sh)" ]]
 if "$cli" unknown; then exit 1; fi
 if "$cli" start; then exit 1; fi
 app="$HOME/Library/Application Support/HeadlessSidecar"

@@ -8,6 +8,7 @@ class Sidecar < Formula
   depends_on :macos
 
   def install
+    ENV["SIDECAR_VERSION"] = version.to_s
     system "./scripts/build.sh"
     inreplace ".build/package/bin/sidecar", "@SIDECAR_RUNTIME@", (opt_libexec/"sidecar").to_s
     bin.install ".build/package/bin/sidecar"

@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-version=0.1.0
+version='@SIDECAR_VERSION@'
 runtime='@SIDECAR_RUNTIME@'
 if [[ $runtime == @* ]]; then
     entry="${BASH_SOURCE[0]}"
@@ -10,6 +10,7 @@ if [[ $runtime == @* ]]; then
         [[ $entry == /* ]] || entry="$parent/$entry"
     done
     base="$(cd "$(dirname "$entry")/.." && pwd)"
+    if [[ $version == @* ]]; then version=$("$base/scripts/version.sh"); fi
     runtime="$base/libexec/sidecar"
     if [[ ! -x "$runtime/headless-sidecar" ]]; then runtime="$base/.build/package/libexec/sidecar"; fi
 fi
