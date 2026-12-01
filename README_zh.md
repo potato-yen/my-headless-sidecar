@@ -62,3 +62,5 @@ brew uninstall sidecar
 ```
 
 若要連設定一併清除，請在移除套件前改用 `sidecar uninstall --purge`。移除服務不會主動中斷既有的 Sidecar 連線。
+
+發布維護者請參閱[發布指南](docs/releasing.md)，了解 tag 自動發布與手動備援流程。

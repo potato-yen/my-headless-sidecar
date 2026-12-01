@@ -62,3 +62,5 @@ brew uninstall sidecar
 ```
 
 To also remove saved settings, use `sidecar uninstall --purge` before removing the package. Removing the service does not disconnect an existing Sidecar session.
+
+Release maintainers: see [the release guide](docs/releasing.md) for tag-based automation and manual fallback.
