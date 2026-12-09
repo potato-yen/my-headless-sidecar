@@ -52,19 +52,7 @@ sidecar logs          # Show recent service logs
 
 Settings are stored in `~/Library/Application Support/HeadlessSidecar/config.sh`. Advanced users can change `POLL_INTERVAL` (default: 5 seconds) and `BACKOFF_MAX` (default: 60 seconds), then run `sidecar restart`.
 
-## Automatic reconnects and recovery
-
-New connection requests pause while a physical monitor is attached, the MacBook lid is closed, the Mac is locked or sleeping, or its displays are asleep. Unknown Mac session state also pauses requests. This uses macOS's logical display state, so a damaged but logically awake built-in panel can still allow connection. Existing Sidecar sessions are preserved; power and display arrangement settings are not changed.
-
-After startup or returning to an eligible state, the service waits five seconds before connecting. It allows at most three unsuccessful or unconfirmed attempts per round, with increasing backoff up to `BACKOFF_MAX`. A Sidecar `-501` virtual display error pauses further attempts immediately. Requests skipped because conditions changed do not consume this budget. A callback alone does not confirm attachment: the service also checks the API session and an online Sidecar display, and waits for 30 seconds of consistent observations before clearing the attempt budget. These observations cannot verify live video on the iPad.
-
-Open the MacBook and wake/unlock the Mac to allow a new round, or run `sidecar restart` explicitly. Removing a physical monitor also allows a new round when the Mac is eligible. iPad reachability changes alone do not reset the limit. Repeated failure is left paused rather than retried indefinitely, even if the Mac is configured never to sleep on power.
-
-Use `sidecar status` to see the pause reason, attempt count and last error. `sidecar logs` shows state transitions from the past hour; it is a history query, and idle polling does not add entries. State and error codes are readable; free-form system error details remain private in unified logs and are available through `status` when retained. `session-retained` means the API reports a connection without an online Sidecar display; `session-inconsistent` means an online Sidecar display exists without the target API session. New requests wait in both cases to avoid disturbing an existing session or creating a duplicate display. Display detection conservatively considers any online display with Sidecar's Apple/iPad identity; an offline display retained only inside WindowServer may not appear in this query, so the `-501` pause remains a separate safeguard.
-
-If a session stays inconsistent, keep automatic requests stopped with `sidecar stop`, then inspect/disconnect the stale Sidecar session using macOS's native controls when a working display is available. Once it is cleared, run `sidecar start`. `restart` restarts this tool's background service; it does not reset Apple's Sidecar components or force an existing connection to reconnect. If native Sidecar also remains stuck, save your work before restarting the affected Mac/iPad.
-
-`sidecar displays` reports display IDs, vendor/product/serial values, the main display, sleep state and mirroring relationships for diagnosis. This tool does not choose the main display. Runtime automation status is stored locally in `~/Library/Application Support/HeadlessSidecar/state.json`; status from a different service process (checked by PID and process start time) or an expired observation is reported as unavailable.
+After repeated connection failures, automatic attempts pause to avoid repeated alerts. Check `sidecar status` or `sidecar logs`, then run `sidecar restart` when you are ready to try again.
 
 ## Update
 
