@@ -48,7 +48,7 @@ context 0 ready
 await_state '"state":"paused-failures"'
 context 0 locked
 await_state '"reason":"locked"'
-printf '{"domain":"SidecarErrorDomain","code":-501,"message":"virtual display failed"}\n' > "$task_tmp/failure.json"
+printf '{"domain":"SidecarErrorDomain","code":-501,"message":"SIDECAR_TEST_PRIVATE_DETAIL"}\n' > "$task_tmp/failure.json"
 context 0 ready
 await_state '"state":"settling"'
 await_state '"state":"paused-failures"'
@@ -67,4 +67,12 @@ snapshot '[]'
 context 0 ready
 await_state '"state":"paused-failures"'
 [[ $(wc -l < "$task_tmp/requests") -eq 4 ]]
-echo 'All isolated daemon tests passed'
+# Query persisted unified logs, not stderr: NSLog output can be private/redacted.
+/usr/bin/log show --last 5m --style compact --predicate "processID == $daemon_pid AND eventMessage BEGINSWITH \"HeadlessSidecar:\"" > "$task_tmp/unified.log"
+grep -q 'HeadlessSidecar: paused: locked' "$task_tmp/unified.log"
+grep -q 'SidecarErrorDomain (-501)' "$task_tmp/unified.log"
+if grep -q 'SIDECAR_TEST_PRIVATE_DETAIL' "$task_tmp/unified.log"; then
+    echo 'Private diagnostic detail was exposed in persisted logs' >&2
+    exit 1
+fi
+echo 'All isolated daemon tests passed (including readable persisted logs)'

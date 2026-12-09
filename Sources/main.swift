@@ -1,5 +1,28 @@
 import Foundation
 import Darwin
+import os
+
+private let serviceLogger = Logger(subsystem: "local.headless-sidecar", category: "automation")
+private func logService(_ message: String, privateDetail: String? = nil) {
+    // Public state/error codes remain filterable; framework text may contain user data.
+    if let detail = privateDetail {
+        serviceLogger.notice("HeadlessSidecar: \(message, privacy: .public); details: \(detail, privacy: .private)")
+    } else {
+        serviceLogger.notice("HeadlessSidecar: \(message, privacy: .public)")
+    }
+}
+private func logServiceState(_ status: AutomationStatus) {
+    let reason: String
+    let detail: String?
+    switch status.state {
+    case "backoff": reason = "waiting before next attempt"; detail = status.reason
+    case "paused-failures": reason = "automatic attempts stopped"; detail = status.reason
+    case "observation-error": reason = "cannot observe connection state"; detail = status.reason
+    default: reason = status.reason; detail = nil
+    }
+    let error = status.lastFailure.map { "; last error: \($0.domain) (\($0.code))" } ?? ""
+    logService("\(status.state): \(reason) [attempts \(status.attempts)/3]\(error)", privateDetail: detail)
+}
 
 func worker(_ command: String) throws -> Data {
     try runWorker(executable: URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL, arguments: [command])
@@ -24,16 +47,19 @@ func daemon(_ settings: Settings) {
         }, clock: { ProcessInfo.processInfo.systemUptime })
         let message = "\(status.state): \(status.reason) [attempts \(status.attempts)/3]"
         let changed = message != previous
-        if changed { NSLog("HeadlessSidecar: %@", message); previous = message }
+        if changed { logServiceState(status); previous = message }
         if changed || Date().timeIntervalSince(lastWrite) >= 30 {
             do {
                 try RuntimeStatus(processID: getpid(), processStartedAt: processBirth, updatedAt: Date(), maximumAge: max(120, settings.poll * 2 + 60),
                                   status: status).save(to: RuntimeStatus.location)
                 lastWrite = Date()
-                if writeFailed { NSLog("HeadlessSidecar: runtime status writes restored") }
+                if writeFailed { logService("runtime status writes restored") }
                 writeFailed = false
             } catch {
-                if !writeFailed { NSLog("HeadlessSidecar: cannot save runtime status: %@", String(describing: error)) }
+                if !writeFailed {
+                    let failure = ConnectionFailure(error)
+                    logService("cannot save runtime status: \(failure.domain) (\(failure.code))", privateDetail: failure.message)
+                }
                 writeFailed = true
             }
         }

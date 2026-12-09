@@ -60,7 +60,7 @@ sidecar logs          # 查詢近期服務日誌
 
 讓 MacBook 開蓋並喚醒／解鎖 Mac，可允許新一輪嘗試；也可明確執行 `sidecar restart`。拔除實體外接螢幕後，若 Mac 符合連線條件，也會允許新一輪。單純 iPad 可達狀態改變不會重設上限。即使設定 Mac 插電不睡眠，持續失敗後也會保持暫停，不無限重試。
 
-使用 `sidecar status` 查看暫停原因、嘗試次數與最後錯誤。`session-retained` 表示 API 回報已連線，但沒有線上的 Sidecar 顯示器；`session-inconsistent` 表示已有線上的 Sidecar 顯示器，但沒有目標的 API 工作階段。這兩種狀況都會等待，不發出新請求，以免干擾既有工作階段或建立重複顯示器。偵測會保守地檢查所有具有 Sidecar Apple/iPad 識別資料的線上顯示器；只殘留在 WindowServer 內部的離線顯示器可能無法列出，因此仍另外保留 `-501` 暫停保護。
+使用 `sidecar status` 查看暫停原因、嘗試次數與最後錯誤。`sidecar logs` 查詢過去一小時的狀態轉換紀錄，是歷史查詢；閒置輪詢不會新增日誌。狀態與錯誤碼可直接閱讀；系統錯誤的自由文字在系統日誌中保留隱私遮罩，仍保留的錯誤細節可透過 `status` 查看。`session-retained` 表示 API 回報已連線，但沒有線上的 Sidecar 顯示器；`session-inconsistent` 表示已有線上的 Sidecar 顯示器，但沒有目標的 API 工作階段。這兩種狀況都會等待，不發出新請求，以免干擾既有工作階段或建立重複顯示器。偵測會保守地檢查所有具有 Sidecar Apple/iPad 識別資料的線上顯示器；只殘留在 WindowServer 內部的離線顯示器可能無法列出，因此仍另外保留 `-501` 暫停保護。
 
 若工作階段持續不一致，先用 `sidecar stop` 停止自動請求，再於有可用螢幕時，透過 macOS 原生控制檢查／中斷殘留的 Sidecar 工作階段。清除後執行 `sidecar start`。`restart` 只重啟本工具的背景服務，不會重設 Apple Sidecar 元件，也不強制斷開重連。若原生 Sidecar 也卡住，先儲存工作，再重新啟動有問題的 Mac／iPad。
 
