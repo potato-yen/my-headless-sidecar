@@ -1,8 +1,9 @@
 import Foundation
 
-enum Failure: Error, CustomStringConvertible {
+enum Failure: Error, LocalizedError, CustomStringConvertible {
     case message(String)
     var description: String { switch self { case .message(let text): return text } }
+    var errorDescription: String? { description }
 }
 enum ConnectionMode: String { case wired, wireless, auto }
 struct Settings {

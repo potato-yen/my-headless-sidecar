@@ -32,15 +32,28 @@ func runWorker(executable: URL, arguments: [String], timeout: TimeInterval = 25)
 // The connect worker repeats these checks after the daemon's observation.
 func guardedConnect(context: () throws -> ConnectionContext, connect: () throws -> Void) throws {
     let context = try context()
-    guard !context.physicalExternalDisplay, context.eligibility == .ready, context.sidecarDisplayCount == 0 else {
-        throw ConnectionFailure(domain: "HeadlessSidecar.Deferred", code: 1,
-                                message: "connection conditions changed; request skipped")
+    let reason: String?
+    if context.physicalExternalDisplay { reason = "physical external display connected" }
+    else if context.eligibility != .ready { reason = context.eligibility.rawValue }
+    else if context.sidecarDisplayCount > 0 { reason = "Sidecar display already exists" }
+    else { reason = nil }
+    if let reason = reason {
+        throw ConnectionFailure(domain: "HeadlessSidecar.Deferred", code: 1, message: reason)
     }
     try connect()
 }
 
+func processStartTime(_ pid: Int32) -> Date? {
+    var info = proc_bsdinfo()
+    let size = MemoryLayout<proc_bsdinfo>.size
+    guard pid > 0, proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(size)) == Int32(size),
+          info.pbi_start_tvsec > 0 else { return nil }
+    return Date(timeIntervalSince1970: Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1_000_000)
+}
+
 struct RuntimeStatus: Codable {
     let processID: Int32
+    let processStartedAt: Date?
     let updatedAt: Date
     let maximumAge: TimeInterval
     let status: AutomationStatus
@@ -48,7 +61,8 @@ struct RuntimeStatus: Codable {
         URL(fileURLWithPath: ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory())
             .appendingPathComponent("Library/Application Support/HeadlessSidecar/state.json")
     }
-    func isCurrent(processID: Int32, now: Date) -> Bool {
+    func isCurrent(processID: Int32, processStartedAt: Date?, now: Date) -> Bool {
+        guard let birth = processStartedAt, self.processStartedAt == birth else { return false }
         let age = now.timeIntervalSince(updatedAt)
         return processID > 0 && self.processID == processID && age >= -5 && age <= maximumAge
     }

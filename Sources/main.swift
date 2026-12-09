@@ -7,30 +7,27 @@ func worker(_ command: String) throws -> Data {
 func daemon(_ settings: Settings) {
     var controller = ReconnectController(settings: settings)
     let monitor = SessionMonitor()
+    let processBirth = processStartTime(getpid())
     var previous = ""
     var lastWrite = Date.distantPast
     var writeFailed = false
-    func context() throws -> ConnectionContext {
+    func context(acknowledgeInterruption: Bool) throws -> ConnectionContext {
         let value = try JSONDecoder().decode(ConnectionContext.self, from: worker("_context"))
-        if monitor.interruptedOrSleeping() {
-            return ConnectionContext(physicalExternalDisplay: value.physicalExternalDisplay,
-                                     sidecarDisplayCount: value.sidecarDisplayCount, eligibility: .sleeping)
-        }
-        return value
+        return monitor.observe(value, acknowledgeInterruption: acknowledgeInterruption)
     }
     while true {
-        let status = controller.tick(context: context, snapshot: {
+        let status = controller.tick(context: { try context(acknowledgeInterruption: true) }, snapshot: {
             try JSONDecoder().decode(Snapshot.self, from: worker("_snapshot"))
         }, connect: {
             // Parent notifications and worker observations both guard this boundary.
-            try guardedConnect(context: context) { _ = try worker("_connect") }
-        }, now: ProcessInfo.processInfo.systemUptime)
+            try guardedConnect(context: { try context(acknowledgeInterruption: false) }) { _ = try worker("_connect") }
+        }, clock: { ProcessInfo.processInfo.systemUptime })
         let message = "\(status.state): \(status.reason) [attempts \(status.attempts)/3]"
         let changed = message != previous
         if changed { NSLog("HeadlessSidecar: %@", message); previous = message }
         if changed || Date().timeIntervalSince(lastWrite) >= 30 {
             do {
-                try RuntimeStatus(processID: getpid(), updatedAt: Date(), maximumAge: max(120, settings.poll * 2 + 60),
+                try RuntimeStatus(processID: getpid(), processStartedAt: processBirth, updatedAt: Date(), maximumAge: max(120, settings.poll * 2 + 60),
                                   status: status).save(to: RuntimeStatus.location)
                 lastWrite = Date()
                 if writeFailed { NSLog("HeadlessSidecar: runtime status writes restored") }
@@ -50,7 +47,7 @@ do {
         print(String(decoding: try worker("_displays"), as: UTF8.self), terminator: "")
     case "automation-status":
         let pid = CommandLine.arguments.count == 3 ? Int32(CommandLine.arguments[2]) ?? 0 : 0
-        if let record = try? RuntimeStatus.read(from: RuntimeStatus.location), record.isCurrent(processID: pid, now: Date()) {
+        if let record = try? RuntimeStatus.read(from: RuntimeStatus.location), record.isCurrent(processID: pid, processStartedAt: processStartTime(pid), now: Date()) {
             print("Automation: \(record.status.state) — \(record.status.reason)")
             print("Attempts: \(record.status.attempts)/3")
             if let failure = record.status.lastFailure { print("Last error: \(failure)") }
@@ -71,7 +68,9 @@ do {
     case "connect": _ = try worker("_connect")
     case "_connect":
         try guardedConnect(context: { try displayStatus().context }) {
-            try Sidecar().connect(Settings(values: ProcessInfo.processInfo.environment))
+            try Sidecar().connect(Settings(values: ProcessInfo.processInfo.environment), beforeRequest: {
+                try guardedConnect(context: { try displayStatus().context }, connect: {})
+            })
         }
     case "agent-plist":
         guard CommandLine.arguments.count == 4 else { throw Failure.message("agent-plist requires runner and destination") }

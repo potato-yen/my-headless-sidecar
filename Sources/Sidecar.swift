@@ -4,6 +4,7 @@ import Foundation
 
 final class Sidecar {
     let manager: NSObject
+    init(manager: NSObject) { self.manager = manager }
     init() throws {
         guard dlopen("/System/Library/PrivateFrameworks/SidecarCore.framework/SidecarCore", RTLD_LAZY) != nil,
               let type = NSClassFromString("SidecarDisplayManager") as? NSObject.Type,
@@ -31,7 +32,7 @@ final class Sidecar {
     func snapshot() throws -> Snapshot {
         try Snapshot(reachable: devices("devices").map(name), connected: devices("connectedDevices").map(name))
     }
-    func connect(_ settings: Settings) throws {
+    func connect(_ settings: Settings, beforeRequest: () throws -> Void) throws {
         // Recheck inside the worker to avoid racing a user-initiated connection.
         if try devices("connectedDevices").contains(where: { try name($0) == settings.name }) { return }
         let matches = try devices("devices").filter { try name($0) == settings.name }
@@ -45,6 +46,7 @@ final class Sidecar {
         if settings.mode == .auto {
             let selector = NSSelectorFromString("connectToDevice:completion:")
             guard manager.responds(to: selector) else { throw Failure.message("Connect API unavailable") }
+            try beforeRequest()
             manager.perform(selector, with: matches[0], with: callback)
         } else {
             guard let type = NSClassFromString("SidecarDisplayConfig") as? NSObject.Type else {
@@ -59,6 +61,7 @@ final class Sidecar {
             let set = unsafeBitCast(config.method(for: setter), to: (@convention(c) (AnyObject, Selector, Int64) -> Void).self)
             set(config, setter, settings.mode == .wired ? 2 : 1)
             let connect = unsafeBitCast(manager.method(for: selector), to: (@convention(c) (AnyObject, Selector, AnyObject, AnyObject, AnyObject) -> Void).self)
+            try beforeRequest()
             connect(manager, selector, matches[0], config, callback as AnyObject)
         }
         let deadline = Date().addingTimeInterval(20)

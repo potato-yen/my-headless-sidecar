@@ -58,9 +58,12 @@ struct ReconnectController {
                          lastFailure: lastFailure, nextDelay: delay ?? settings.poll)
     }
     mutating func tick(context: () throws -> ConnectionContext, snapshot: () throws -> Snapshot,
-                       connect: () throws -> Void, now: Double) -> AutomationStatus {
+                       connect: () throws -> Void, clock: () -> Double) -> AutomationStatus {
+        var contextReadable = false
         do {
             let context = try context()
+            contextReadable = true
+            var now = clock()
             if context.physicalExternalDisplay || context.eligibility != .ready {
                 eligibleSince = nil; connectedSince = nil
                 // An unknown observation must not manufacture a new user session.
@@ -74,6 +77,7 @@ struct ReconnectController {
                 lastFailure = nil; retry.reset(); nextAttempt = 0
             }
             let state = try snapshot()
+            now = clock()
             if state.connected.contains(settings.name) {
                 guard context.sidecarDisplayCount > 0 else {
                     connectedSince = nil
@@ -102,19 +106,26 @@ struct ReconnectController {
             attempts += 1
             do {
                 try connect()
-                nextAttempt = now + retry.failed()
+                nextAttempt = clock() + retry.failed()
                 return status("confirming", "request completed; waiting for API and online display confirmation")
             } catch {
                 let failure = ConnectionFailure(error)
+                if failure.domain == "HeadlessSidecar.Deferred" {
+                    attempts -= 1
+                    eligibleSince = nil; connectedSince = nil
+                    return status("deferred", failure.message)
+                }
                 lastFailure = failure
                 halted = failure.domain == "SidecarErrorDomain" && failure.code == -501
-                nextAttempt = now + retry.failed()
+                nextAttempt = clock() + retry.failed()
                 return status(halted || attempts >= 3 ? "paused-failures" : "backoff", failure.description)
             }
         } catch {
             connectedSince = nil
-            lastFailure = ConnectionFailure(error)
-            return status("observation-error", "cannot observe connection state: \(lastFailure!)")
+            if !contextReadable { eligibleSince = nil }
+            let observationFailure = ConnectionFailure(error)
+            if lastFailure == nil { lastFailure = observationFailure }
+            return status("observation-error", "cannot observe connection state: \(observationFailure)")
         }
     }
 }

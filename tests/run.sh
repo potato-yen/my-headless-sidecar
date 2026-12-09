@@ -12,3 +12,5 @@ swiftc -module-cache-path .build/module-cache Sources/Policy.swift Sources/Autom
 .build/runtime-tests
 swiftc -module-cache-path .build/module-cache Sources/Policy.swift Sources/Automation.swift Sources/Runtime.swift Sources/Service.swift Sources/Setup.swift tests/daemon/Fakes.swift Sources/main.swift -o .build/test-daemon
 ./tests/daemon.sh
+swiftc -module-cache-path .build/module-cache Sources/Policy.swift Sources/Automation.swift Sources/Runtime.swift Sources/Sidecar.swift tests/adapter/main.swift -o .build/adapter-tests
+.build/adapter-tests

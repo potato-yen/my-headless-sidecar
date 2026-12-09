@@ -5,10 +5,11 @@ task_tmp=$(mktemp -d)
 trap 'rm -rf "$task_tmp"' EXIT
 export HOME="$task_tmp/home with spaces"
 mkdir -p "$HOME" "$task_tmp/bin"
+export SIDECAR_TEST_SERVICE_PID=$$
 cat > "$task_tmp/bin/launchctl" <<'MOCK'
 #!/bin/bash
 case $1 in
- print) [[ -e "$HOME/loaded" ]] && printf 'pid = 999999\n' ;;
+ print) [[ -e "$HOME/loaded" ]] && printf 'pid = %s\n' "$SIDECAR_TEST_SERVICE_PID" ;;
  bootstrap) touch "$HOME/loaded" ;;
  bootout) rm "$HOME/loaded" ;;
  *) exit 99 ;;
@@ -45,12 +46,12 @@ case $1 in
 esac
 RUNNER
 chmod +x "$task_tmp/status-runtime/run.sh"
-updated=$(( $(date +%s) - 978307200 ))
-printf '{"processID":999999,"updatedAt":%s,"maximumAge":120,"status":{"state":"paused-failures","reason":"attempt limit","attempts":3,"lastFailure":{"domain":"SidecarErrorDomain","code":-501,"message":"virtual display failed"},"nextDelay":5}}\n' "$updated" > "$app/state.json"
+swiftc -module-cache-path .build/module-cache Sources/Policy.swift Sources/Automation.swift Sources/Runtime.swift tests/status-fixture/main.swift -o .build/cli-status-fixture
+.build/cli-status-fixture "$app/state.json" "$SIDECAR_TEST_SERVICE_PID"
 "$task_tmp/status-cli" status > "$task_tmp/status.out"
 grep -q 'SidecarErrorDomain (-501)' "$task_tmp/status.out"
 grep -q 'Attempts: 3/3' "$task_tmp/status.out"
-sed 's/999999/999998/' "$app/state.json" > "$app/state.new"
+sed "s/\"processID\":$SIDECAR_TEST_SERVICE_PID/\"processID\":0/" "$app/state.json" > "$app/state.new"
 mv "$app/state.new" "$app/state.json"
 "$task_tmp/status-cli" status > "$task_tmp/status.out"
 grep -q 'Automation: unavailable' "$task_tmp/status.out"

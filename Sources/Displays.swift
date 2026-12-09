@@ -19,8 +19,7 @@ struct DisplayStatus: Codable {
     var context: ConnectionContext {
         ConnectionContext(physicalExternalDisplay: physicalExternalDisplay,
                           sidecarDisplayCount: displays.filter { $0.sidecar }.count,
-                          eligibility: macEligibility(screenAwake: displays.contains { !$0.asleep },
-                                                      hasBuiltinDisplay: displays.contains { $0.builtin }))
+                          eligibility: macEligibility(screenAwake: displays.contains { !$0.asleep }))
     }
 }
 
