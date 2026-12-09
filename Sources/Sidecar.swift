@@ -2,10 +2,6 @@
 // MIT license: vendor/SidecarLauncher/LICENSE
 import Foundation
 
-struct Snapshot: Codable {
-    let reachable: [String]
-    let connected: [String]
-}
 final class Sidecar {
     let manager: NSObject
     init() throws {
