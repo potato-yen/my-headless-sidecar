@@ -2,7 +2,27 @@ import Foundation
 import CoreGraphics
 import IOKit
 
-struct DisplayStatus: Codable { let physicalExternalDisplay: Bool }
+struct DisplayDetail: Codable {
+    let id: UInt32
+    let vendor: UInt32
+    let product: UInt32
+    let serial: UInt32
+    let builtin: Bool
+    let main: Bool
+    let asleep: Bool
+    let mirrors: UInt32
+    var sidecar: Bool { isSidecarDisplay(vendor: vendor, product: product) }
+}
+struct DisplayStatus: Codable {
+    let physicalExternalDisplay: Bool
+    let displays: [DisplayDetail]
+    var context: ConnectionContext {
+        ConnectionContext(physicalExternalDisplay: physicalExternalDisplay,
+                          sidecarDisplayCount: displays.filter { $0.sidecar }.count,
+                          eligibility: macEligibility(screenAwake: displays.contains { !$0.asleep },
+                                                      hasBuiltinDisplay: displays.contains { $0.builtin }))
+    }
+}
 
 func displayStatus() throws -> DisplayStatus {
     var hardware = Set<DisplayIdentity>()
@@ -47,5 +67,11 @@ func displayStatus() throws -> DisplayStatus {
         OnlineDisplay(identity: DisplayIdentity(vendor: CGDisplayVendorNumber($0), product: CGDisplayModelNumber($0)),
                       builtin: CGDisplayIsBuiltin($0) != 0)
     }
-    return DisplayStatus(physicalExternalDisplay: hasPhysicalExternalDisplay(online: online, hardware: hardware))
+    let details = ids.prefix(Int(count)).map {
+        DisplayDetail(id: $0, vendor: CGDisplayVendorNumber($0), product: CGDisplayModelNumber($0),
+                      serial: CGDisplaySerialNumber($0), builtin: CGDisplayIsBuiltin($0) != 0,
+                      main: CGDisplayIsMain($0) != 0, asleep: CGDisplayIsAsleep($0) != 0,
+                      mirrors: CGDisplayMirrorsDisplay($0))
+    }
+    return DisplayStatus(physicalExternalDisplay: hasPhysicalExternalDisplay(online: online, hardware: hardware), displays: details)
 }

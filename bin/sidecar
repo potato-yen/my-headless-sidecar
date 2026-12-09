@@ -25,9 +25,9 @@ Usage: sidecar <command>
   start               Enable the service now and at login
   stop                Stop the service until next login
   restart             Restart the service after settings changes or upgrades
-  status              Show service and Sidecar connection status
+  status              Show service, automation and Sidecar status
   devices             List reachable and connected iPads
-  displays            Check for a physical external display
+  displays            Show physical monitor detection and display topology
   logs                Show recent service logs
   uninstall [--purge]  Remove user service; --purge also removes settings
   --help              Show this help
@@ -74,7 +74,10 @@ case $command in
     stop) stop ;;
     restart) stop; start ;;
     status)
-        launchctl print "$service" || { echo 'Service is not loaded. Run sidecar start.' >&2; exit 1; }
+        service_status=$(launchctl print "$service") || { echo 'Service is not loaded. Run sidecar start.' >&2; exit 1; }
+        printf '%s\n' "$service_status"
+        service_pid=$(printf '%s\n' "$service_status" | /usr/bin/awk '/^[[:space:]]*pid = / { print $3; exit }')
+        run automation-status "${service_pid:-0}"
         run displays
         run snapshot
         ;;
@@ -83,7 +86,7 @@ case $command in
     logs) /usr/bin/log show --last 1h --style compact --predicate 'eventMessage BEGINSWITH "HeadlessSidecar:"' ;;
     uninstall)
         stop
-        rm -f "$plist" "$app/headless-sidecar" "$app/run.sh" "$app/SidecarLauncher-LICENSE" "$app/SidecarLauncher-NOTICE.md"
+        rm -f "$plist" "$app/state.json" "$app/headless-sidecar" "$app/run.sh" "$app/SidecarLauncher-LICENSE" "$app/SidecarLauncher-NOTICE.md"
         if [[ ${2:-} == --purge ]]; then rm -f "$app/config.sh"; fi
         rmdir "$app" 2>/dev/null || true
         echo 'User service removed. To remove the package: brew uninstall sidecar'

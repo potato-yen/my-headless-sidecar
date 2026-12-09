@@ -10,4 +10,5 @@ elif [[ -f "$config" ]]; then
 fi
 set +a
 if [[ $# == 0 ]]; then set -- daemon; fi
+umask 077
 exec "$root/headless-sidecar" "$@"

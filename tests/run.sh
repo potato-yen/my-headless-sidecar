@@ -8,3 +8,7 @@ swiftc -module-cache-path .build/module-cache Sources/Policy.swift Sources/Setup
 .build/setup-tests
 swiftc -module-cache-path .build/module-cache Sources/Policy.swift Sources/Automation.swift tests/automation/main.swift -o .build/automation-tests
 .build/automation-tests
+swiftc -module-cache-path .build/module-cache Sources/Policy.swift Sources/Automation.swift Sources/Runtime.swift Sources/Session.swift tests/runtime/main.swift -o .build/runtime-tests
+.build/runtime-tests
+swiftc -module-cache-path .build/module-cache Sources/Policy.swift Sources/Automation.swift Sources/Runtime.swift Sources/Service.swift Sources/Setup.swift tests/daemon/Fakes.swift Sources/main.swift -o .build/test-daemon
+./tests/daemon.sh

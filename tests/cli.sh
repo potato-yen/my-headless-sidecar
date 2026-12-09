@@ -8,7 +8,7 @@ mkdir -p "$HOME" "$task_tmp/bin"
 cat > "$task_tmp/bin/launchctl" <<'MOCK'
 #!/bin/bash
 case $1 in
- print) [[ -e "$HOME/loaded" ]] ;;
+ print) [[ -e "$HOME/loaded" ]] && printf 'pid = 999999\n' ;;
  bootstrap) touch "$HOME/loaded" ;;
  bootout) rm "$HOME/loaded" ;;
  *) exit 99 ;;
@@ -16,7 +16,7 @@ esac
 MOCK
 chmod +x "$task_tmp/bin/launchctl"
 export PATH="$task_tmp/bin:$PATH"
-cli="$PWD/.build/package/bin/sidecar"
+cli=${1:-"$PWD/.build/package/bin/sidecar"}
 "$cli" --help | grep -q 'setup'
 [[ $("$cli" --version) == "sidecar $(./scripts/version.sh)" ]]
 if "$cli" unknown; then exit 1; fi
@@ -30,8 +30,32 @@ plist="$HOME/Library/LaunchAgents/local.headless-sidecar.plist"
 plutil -lint "$plist"
 [[ $(plutil -extract ProgramArguments.1 raw "$plist") == "$PWD/.build/package/libexec/sidecar/run.sh" ]]
 "$cli" restart
+# Exercise status routing without querying a real iPad or real launchctl.
+mkdir -p "$task_tmp/status-runtime"
+sed "s|runtime='@SIDECAR_RUNTIME@'|runtime='$task_tmp/status-runtime'|" "$cli" > "$task_tmp/status-cli"
+chmod +x "$task_tmp/status-cli"
+export SIDECAR_TEST_NATIVE="$PWD/.build/package/libexec/sidecar/headless-sidecar"
+cat > "$task_tmp/status-runtime/run.sh" <<'RUNNER'
+#!/bin/bash
+case $1 in
+ automation-status) exec "$SIDECAR_TEST_NATIVE" "$@" ;;
+ displays) echo '{"physicalExternalDisplay":false}' ;;
+ snapshot) echo '{"reachable":[],"connected":[]}' ;;
+ *) exit 99 ;;
+esac
+RUNNER
+chmod +x "$task_tmp/status-runtime/run.sh"
+updated=$(( $(date +%s) - 978307200 ))
+printf '{"processID":999999,"updatedAt":%s,"maximumAge":120,"status":{"state":"paused-failures","reason":"attempt limit","attempts":3,"lastFailure":{"domain":"SidecarErrorDomain","code":-501,"message":"virtual display failed"},"nextDelay":5}}\n' "$updated" > "$app/state.json"
+"$task_tmp/status-cli" status > "$task_tmp/status.out"
+grep -q 'SidecarErrorDomain (-501)' "$task_tmp/status.out"
+grep -q 'Attempts: 3/3' "$task_tmp/status.out"
+sed 's/999999/999998/' "$app/state.json" > "$app/state.new"
+mv "$app/state.new" "$app/state.json"
+"$task_tmp/status-cli" status > "$task_tmp/status.out"
+grep -q 'Automation: unavailable' "$task_tmp/status.out"
 "$cli" uninstall
-[[ ! -e "$HOME/loaded" && ! -e "$plist" && -e "$app/config.sh" ]]
+[[ ! -e "$HOME/loaded" && ! -e "$plist" && -e "$app/config.sh" && ! -e "$app/state.json" ]] || exit 1
 "$cli" uninstall --purge
-[[ ! -e "$app/config.sh" && -x "$cli" ]]
+[[ ! -e "$app/config.sh" && -x "$cli" ]] || exit 1
 echo 'Packaged CLI tests passed'

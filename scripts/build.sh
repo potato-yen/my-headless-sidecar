@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(./scripts/version.sh)
 mkdir -p .build
-swiftc -O -module-cache-path .build/module-cache Sources/Policy.swift Sources/Automation.swift Sources/Service.swift Sources/Setup.swift Sources/Displays.swift Sources/Sidecar.swift Sources/main.swift -o .build/headless-sidecar
+swiftc -O -module-cache-path .build/module-cache Sources/Policy.swift Sources/Automation.swift Sources/Runtime.swift Sources/Session.swift Sources/Service.swift Sources/Setup.swift Sources/Displays.swift Sources/Sidecar.swift Sources/main.swift -o .build/headless-sidecar
 
 package=.build/package
 mkdir -p "$package/bin" "$package/libexec/sidecar"

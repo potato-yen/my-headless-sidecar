@@ -2,61 +2,45 @@ import Foundation
 import Darwin
 
 func worker(_ command: String) throws -> Data {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
-    process.arguments = [command]
-    let output = Pipe()
-    process.standardOutput = output
-    // Errors go to daemon's stderr; launchd discards it. State logging stays bounded.
-    process.standardError = FileHandle.nullDevice
-    try process.run()
-    let deadline = Date().addingTimeInterval(25)
-    while process.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.1) }
-    if process.isRunning {
-        process.terminate()
-        Thread.sleep(forTimeInterval: 0.2)
-        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-        process.waitUntilExit()
-        throw Failure.message("API worker timed out")
-    }
-    guard process.terminationStatus == 0 else { throw Failure.message("API worker failed; run snapshot manually for details") }
-    return output.fileHandleForReading.readDataToEndOfFile()
+    try runWorker(executable: URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL, arguments: [command])
 }
 func daemon(_ settings: Settings) {
-    var retry = RetryPolicy(interval: settings.poll, maximum: settings.maximum)
+    var controller = ReconnectController(settings: settings)
+    let monitor = SessionMonitor()
     var previous = ""
-    func log(_ state: String) {
-        guard state != previous else { return }
-        previous = state
-        // Unified logging persists bounded records without an ever-growing file.
-        NSLog("HeadlessSidecar: %@", state)
+    var lastWrite = Date.distantPast
+    var writeFailed = false
+    func context() throws -> ConnectionContext {
+        let value = try JSONDecoder().decode(ConnectionContext.self, from: worker("_context"))
+        if monitor.interruptedOrSleeping() {
+            return ConnectionContext(physicalExternalDisplay: value.physicalExternalDisplay,
+                                     sidecarDisplayCount: value.sidecarDisplayCount, eligibility: .sleeping)
+        }
+        return value
     }
     while true {
-        var delay = settings.poll
-        do {
-            let displays = try JSONDecoder().decode(DisplayStatus.self, from: worker("_displays"))
-            // Avoid even querying Sidecar while a physical monitor supplies the screen.
-            let state = displays.physicalExternalDisplay
-                ? Snapshot(reachable: [], connected: [])
-                : try JSONDecoder().decode(Snapshot.self, from: worker("_snapshot"))
-            let target = automaticTargetState(name: settings.name, reachable: state.reachable, connected: state.connected,
-                                              externalDisplay: displays.physicalExternalDisplay)
-            if target == .paused {
-                log("paused: physical external display connected"); retry.reset()
-            } else if target == .connected {
-                log("connected: \(settings.name)"); retry.reset()
-            } else if target == .ready {
-                _ = try worker("_connect")
-                let after = try JSONDecoder().decode(Snapshot.self, from: worker("_snapshot"))
-                guard after.connected.contains(settings.name) else { throw Failure.message("Connection not confirmed") }
-                log("connected: \(settings.name)"); retry.reset()
-            } else {
-                log("target unreachable or ambiguous"); delay = retry.failed()
+        let status = controller.tick(context: context, snapshot: {
+            try JSONDecoder().decode(Snapshot.self, from: worker("_snapshot"))
+        }, connect: {
+            // Parent notifications and worker observations both guard this boundary.
+            try guardedConnect(context: context) { _ = try worker("_connect") }
+        }, now: ProcessInfo.processInfo.systemUptime)
+        let message = "\(status.state): \(status.reason) [attempts \(status.attempts)/3]"
+        let changed = message != previous
+        if changed { NSLog("HeadlessSidecar: %@", message); previous = message }
+        if changed || Date().timeIntervalSince(lastWrite) >= 30 {
+            do {
+                try RuntimeStatus(processID: getpid(), updatedAt: Date(), maximumAge: max(120, settings.poll * 2 + 60),
+                                  status: status).save(to: RuntimeStatus.location)
+                lastWrite = Date()
+                if writeFailed { NSLog("HeadlessSidecar: runtime status writes restored") }
+                writeFailed = false
+            } catch {
+                if !writeFailed { NSLog("HeadlessSidecar: cannot save runtime status: %@", String(describing: error)) }
+                writeFailed = true
             }
-        } catch {
-            log("retrying: \(error)"); delay = retry.failed()
         }
-        Thread.sleep(forTimeInterval: delay)
+        RunLoop.current.run(until: Date().addingTimeInterval(status.nextDelay))
     }
 }
 do {
@@ -64,6 +48,18 @@ do {
     switch command {
     case "displays":
         print(String(decoding: try worker("_displays"), as: UTF8.self), terminator: "")
+    case "automation-status":
+        let pid = CommandLine.arguments.count == 3 ? Int32(CommandLine.arguments[2]) ?? 0 : 0
+        if let record = try? RuntimeStatus.read(from: RuntimeStatus.location), record.isCurrent(processID: pid, now: Date()) {
+            print("Automation: \(record.status.state) — \(record.status.reason)")
+            print("Attempts: \(record.status.attempts)/3")
+            if let failure = record.status.lastFailure { print("Last error: \(failure)") }
+        } else {
+            print("Automation: unavailable (no current status for this service process)")
+        }
+    case "_context":
+        let data = try JSONEncoder().encode(displayStatus().context)
+        print(String(decoding: data, as: UTF8.self))
     case "_displays":
         let data = try JSONEncoder().encode(displayStatus())
         print(String(decoding: data, as: UTF8.self))
@@ -74,8 +70,7 @@ do {
         print(String(decoding: data, as: UTF8.self))
     case "connect": _ = try worker("_connect")
     case "_connect":
-        // Recheck immediately before a request if a monitor was attached mid-poll.
-        if try !displayStatus().physicalExternalDisplay {
+        try guardedConnect(context: { try displayStatus().context }) {
             try Sidecar().connect(Settings(values: ProcessInfo.processInfo.environment))
         }
     case "agent-plist":
@@ -93,5 +88,11 @@ do {
     default: print("Usage: headless-sidecar snapshot|displays|connect|daemon|setup <config-path>"); exit(1)
     }
 } catch {
-    FileHandle.standardError.write(Data("\(error)\n".utf8)); exit(1)
+    if CommandLine.arguments.dropFirst().first?.hasPrefix("_") == true,
+       let data = try? JSONEncoder().encode(ConnectionFailure(error)) {
+        FileHandle.standardOutput.write(data)
+    } else {
+        FileHandle.standardError.write(Data("\(error)\n".utf8))
+    }
+    exit(1)
 }
