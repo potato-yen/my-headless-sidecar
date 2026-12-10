@@ -18,7 +18,7 @@
 
 - 支援 Apple Sidecar 的 Mac 與 iPad，且可透過 macOS 原生介面正常連線。
 - 首次從原始碼編譯時需有 Xcode Command Line Tools。
-- 已登入 macOS 桌面；本工具無法代替 FileVault 解鎖或使用者登入。
+- 已登入並解鎖 macOS 桌面，且螢幕處於喚醒狀態；本工具無法代替 FileVault 解鎖或使用者登入。
 - 沒有實體外接螢幕時，請讓 MacBook 保持開蓋。闔蓋時拔掉最後一台外接螢幕，可能讓 Mac 進入休眠。
 - 無線使用需具備 Apple Sidecar 所需的 Wi-Fi、藍牙、Handoff 與帳號設定；有線使用需先在 iPad 信任 Mac。
 
@@ -44,13 +44,15 @@ sidecar setup         # 選擇 iPad 與模式，啟用或重啟服務
 sidecar start         # 立即啟動，並在登入時自動啟動
 sidecar stop          # 停止到下次登入為止
 sidecar restart       # 套用設定變更或新版程式
-sidecar status        # 查詢服務、外接螢幕與 iPad 連線狀態
+sidecar status        # 查詢服務、自動連線、顯示器與 iPad 狀態
 sidecar devices       # 列出可達與已連線的 iPad
-sidecar displays      # 查詢是否偵測到實體外接螢幕
+sidecar displays      # 查詢實體外接螢幕與顯示器配置
 sidecar logs          # 查詢近期服務日誌
 ```
 
 設定儲存在 `~/Library/Application Support/HeadlessSidecar/config.sh`。進階使用者可調整 `POLL_INTERVAL`（預設 5 秒）及 `BACKOFF_MAX`（預設 60 秒），修改後執行 `sidecar restart`。
+
+連線持續失敗時，會暫停自動嘗試，避免反覆彈窗。可用 `sidecar status` 或 `sidecar logs` 查看狀態與日誌，準備重試時再執行 `sidecar restart`。
 
 ## 更新
 

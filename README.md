@@ -18,7 +18,7 @@ No GUI, no virtual display, no third-party display management software. Just aut
 
 - A Mac and iPad that support Apple's Sidecar and can connect using the native macOS controls.
 - Xcode Command Line Tools for the initial source build.
-- A logged-in macOS desktop session. This tool cannot unlock FileVault or log in for you.
+- A logged-in, unlocked macOS desktop session with the display awake. This tool cannot unlock FileVault or log in for you.
 - Keep the MacBook lid open when using the iPad without a physical monitor. Disconnecting the last monitor with the lid closed can put the Mac to sleep.
 - For wireless use, enable the Wi-Fi, Bluetooth, Handoff and account settings required by Apple Sidecar. For wired use, first trust the Mac on the iPad.
 
@@ -44,13 +44,15 @@ sidecar setup         # Select an iPad and mode; enable/restart the service
 sidecar start         # Start now and enable at login
 sidecar stop          # Stop until the next login
 sidecar restart       # Apply settings changes or a package upgrade
-sidecar status        # Show service, monitor and iPad connection status
+sidecar status        # Show service, automation, display and iPad status
 sidecar devices       # List reachable and connected iPads
-sidecar displays      # Check whether a physical external monitor is detected
+sidecar displays      # Show physical monitor detection and display topology
 sidecar logs          # Show recent service logs
 ```
 
 Settings are stored in `~/Library/Application Support/HeadlessSidecar/config.sh`. Advanced users can change `POLL_INTERVAL` (default: 5 seconds) and `BACKOFF_MAX` (default: 60 seconds), then run `sidecar restart`.
+
+After repeated connection failures, automatic attempts pause to avoid repeated alerts. Check `sidecar status` or `sidecar logs`, then run `sidecar restart` when you are ready to try again.
 
 ## Update
 
