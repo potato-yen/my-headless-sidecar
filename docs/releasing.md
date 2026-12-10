@@ -54,9 +54,9 @@ The macOS workflow:
    mocked `launchctl`; they do not start a real user service.
 2. Creates a GitHub Release with generated release notes, or preserves the
    existing published release on rerun. Draft/prerelease conflicts fail for
-   manual inspection. Releases are created with `--latest=false`, so retrying an
-   older version cannot move GitHub's Latest badge backwards. Maintainers may
-   choose the Latest release in GitHub separately; Homebrew uses the tag URL.
+   manual inspection. Releases are initially created with `--latest=false`.
+   After publishing succeeds, the workflow marks the highest published stable
+   `vX.Y.Z` version as Latest. Older reruns cannot move the badge backwards.
 3. Downloads the tag archive and calculates SHA-256. Renders
    `packaging/sidecar.rb.in`, replacing only `@VERSION@` and `@SHA256@`.
    `@SIDECAR_RUNTIME@` remains for Homebrew to replace with `opt_libexec` at install.
@@ -146,7 +146,7 @@ Use this when Actions is unavailable, keeping the same immutable-tag policy:
 1. Run all local checks above. Commit and push source, then create and push a new
    `vX.Y.Z` tag. If Actions is enabled this also triggers automation; coordinate
    with or disable the workflow before doing a competing manual tap update.
-2. Create the release with `gh release create vX.Y.Z --verify-tag --generate-notes`
+2. Create the release with `gh release create vX.Y.Z --verify-tag --generate-notes --latest=false`
    if it does not already exist. Inspect errors rather than recreating it blindly.
 3. Download and render the formula using the same helper:
 
@@ -175,6 +175,9 @@ Use this when Actions is unavailable, keeping the same immutable-tag policy:
    settings are retained. Review the staged formula, then commit and push the tap
    only after verification. Formula-only installation changes at the same upstream
    version require a Homebrew `revision` and manual review.
+
+After successful manual publishing, mark the release with `gh release edit vX.Y.Z --latest`
+only if it is the highest published stable version.
 
 Package removal remains `sidecar uninstall` followed by `brew uninstall sidecar`;
 user configuration is retained unless `sidecar uninstall --purge` is used.

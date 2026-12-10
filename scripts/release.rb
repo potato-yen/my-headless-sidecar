@@ -1,5 +1,6 @@
 #!/usr/bin/env ruby
 # Release policy only; no network calls or credentials.
+require 'json'
 TAG = /\Av(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z/
 
 def version(tag)
@@ -26,6 +27,21 @@ when 'render'
   rendered = template.gsub('@VERSION@', release_version).gsub('@SHA256@', sha)
   abort 'Runtime placeholder missing' unless rendered.include?('@SIDECAR_RUNTIME@')
   File.write(output, rendered)
+when 'check-latest'
+  abort 'Usage: release.rb check-latest TAG RELEASES_JSON' unless ARGV.length == 2
+  tag, path = ARGV
+  version(tag)
+  releases = JSON.parse(File.read(path))
+  abort 'Invalid release list' unless releases.is_a?(Array)
+  releases = releases.flatten(1) # gh api --paginate --slurp returns one array per page.
+  abort 'Invalid release metadata' unless releases.all? do |release|
+    release.is_a?(Hash) && release['tag_name'].is_a?(String) &&
+      [true, false].include?(release['draft']) && [true, false].include?(release['prerelease'])
+  end
+  stable = releases.select { |release| !release['draft'] && !release['prerelease'] && TAG.match?(release['tag_name']) }
+  abort 'Candidate is not a published stable release' unless stable.any? { |release| release['tag_name'] == tag }
+  highest = stable.max_by { |release| version(release['tag_name']).split('.').map(&:to_i) }
+  puts highest['tag_name'] == tag ? 'latest' : 'newer'
 when 'check-update'
   abort 'Usage: release.rb check-update TAG CURRENT CANDIDATE' unless ARGV.length == 3
   tag, current_path, candidate_path = ARGV
@@ -42,5 +58,5 @@ when 'check-update'
     puts 'update'
   end
 else
-  abort 'Expected validate-tag, render or check-update'
+  abort 'Expected validate-tag, render, check-update or check-latest'
 end

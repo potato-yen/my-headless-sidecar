@@ -156,3 +156,15 @@ jobs:
           # command arguments, credential stores, or git configuration files.
           git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
             push origin HEAD:main
+      - name: Update Latest release without downgrading
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" > .build/release/releases.json
+          state=$(ruby scripts/release.rb check-latest "$RELEASE_TAG" .build/release/releases.json)
+          if [[ $state == latest ]]; then
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --latest
+          else
+            echo 'A newer stable release exists; leaving Latest unchanged.'
+          fi

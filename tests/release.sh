@@ -48,6 +48,19 @@ sed 's/v1.2.3.tar.gz/v1.10.0.tar.gz/' "$task_tmp/new.rb" > "$task_tmp/newer.rb"
 sed 's/desc /desc "Changed" #/' "$task_tmp/new.rb" > "$task_tmp/conflict.rb"
 reject ruby "$helper" check-update v1.2.3 "$task_tmp/conflict.rb" "$task_tmp/new.rb"
 reject ruby "$helper" render v1.2.3 invalid "$task_tmp/bad.rb"
+# Only the highest published stable semantic version may acquire Latest.
+cat > "$task_tmp/releases.json" <<'JSON'
+[[{"tag_name":"v1.2.3","draft":false,"prerelease":false},{"tag_name":"v1.9.9","draft":false,"prerelease":false}],
+ [{"tag_name":"v1.10.0","draft":false,"prerelease":false},{"tag_name":"v9.0.0","draft":true,"prerelease":false},{"tag_name":"v8.0.0","draft":false,"prerelease":true},{"tag_name":"nightly","draft":false,"prerelease":false}]]
+JSON
+[[ $(ruby "$helper" check-latest v1.10.0 "$task_tmp/releases.json") == latest ]] || fail 'Highest stable release was not selected'
+[[ $(ruby "$helper" check-latest v1.9.9 "$task_tmp/releases.json") == newer ]] || fail 'Numeric ordering allowed a Latest downgrade'
+[[ $(ruby "$helper" check-latest v1.2.3 "$task_tmp/releases.json") == newer ]] || fail 'Old rerun allowed a Latest downgrade'
+reject ruby "$helper" check-latest v9.0.0 "$task_tmp/releases.json"
+reject ruby "$helper" check-latest v8.0.0 "$task_tmp/releases.json"
+reject ruby "$helper" check-latest v2.0.0 "$task_tmp/releases.json"
+printf '{bad json' > "$task_tmp/bad-releases.json"
+reject ruby "$helper" check-latest v1.2.3 "$task_tmp/bad-releases.json"
 echo 'Release/version tests passed'
 
 # Exercise the actual workflow shell blocks without contacting GitHub or Homebrew.
@@ -63,6 +76,8 @@ ruby -ryaml -rtmpdir -e '
   install = steps.index { |s| s["name"] == "Install and test candidate from the real tag archive" }
   push = steps.index { |s| s["name"] == "Commit and push verified formula" }
   abort "Push precedes installation" unless install && push && install < push
+  latest = steps.index { |s| s["name"] == "Update Latest release without downgrading" }
+  abort "Latest update must follow verified tap publishing" unless latest && latest > push
   [install, push].each do |i|
     abort "Missing update gate" unless steps[i].fetch("if") == "steps.policy.outputs.state == '\''update'\''"
   end
@@ -78,14 +93,21 @@ ruby -ryaml -rtmpdir -e '
   end
   File.write(ARGV[1], steps.find { |s| s["name"] == "Create GitHub Release once" }.fetch("run"))
   File.write(ARGV[2], steps[push].fetch("run"))
-' "$workflow" "$task_tmp/create-release.sh" "$task_tmp/push-tap.sh"
+  File.write(ARGV[3], steps[latest].fetch("run"))
+' "$workflow" "$task_tmp/create-release.sh" "$task_tmp/push-tap.sh" "$task_tmp/update-latest.sh"
 mkdir -p "$task_tmp/mock-bin"
 cat > "$task_tmp/mock-bin/gh" <<'MOCK'
 #!/bin/bash
 if [[ $1 == api ]]; then
     [[ ${API_FAIL:-0} == 0 ]] || exit 42
-    printf '%s' "${EXISTING_RELEASE:-}"
-elif [[ $1 == release && $2 == create ]]; then
+    if [[ -n ${LATEST_RELEASES_JSON:-} ]]; then
+        [[ " $* " == *" --paginate "* && " $* " == *" --slurp "* ]] || exit 99
+        [[ ${!#} == "repos/$GITHUB_REPOSITORY/releases" ]] || exit 99
+        cat "$LATEST_RELEASES_JSON"
+    else
+        printf '%s' "${EXISTING_RELEASE:-}"
+    fi
+elif [[ $1 == release && ( $2 == create || $2 == edit ) ]]; then
     printf '%s\n' "$*" >> "$GH_CALLS"
 else
     exit 99
@@ -101,6 +123,22 @@ EXISTING_RELEASE=$'false\tfalse' PATH="$task_tmp/mock-bin:$PATH" bash "$task_tmp
 reject env API_FAIL=1 PATH="$task_tmp/mock-bin:$PATH" bash "$task_tmp/create-release.sh"
 reject env EXISTING_RELEASE=$'true\tfalse' PATH="$task_tmp/mock-bin:$PATH" bash "$task_tmp/create-release.sh"
 [[ ! -e "$GH_CALLS" ]]
+
+# Exercise the real final step: newest stable release only; API failures cannot edit.
+mkdir -p "$task_tmp/latest/scripts" "$task_tmp/latest/.build/release"
+cp "$helper" "$task_tmp/latest/scripts/release.rb"
+cd "$task_tmp/latest"
+export LATEST_RELEASES_JSON="$task_tmp/releases.json"
+RELEASE_TAG=v1.10.0 PATH="$task_tmp/mock-bin:$PATH" bash "$task_tmp/update-latest.sh"
+grep -q '^release edit v1.10.0 --repo example/source --latest$' "$GH_CALLS"
+rm "$GH_CALLS"
+RELEASE_TAG=v1.2.3 PATH="$task_tmp/mock-bin:$PATH" bash "$task_tmp/update-latest.sh"
+[[ ! -e "$GH_CALLS" ]] || fail 'Old rerun changed Latest'
+reject env API_FAIL=1 RELEASE_TAG=v1.10.0 PATH="$task_tmp/mock-bin:$PATH" bash "$task_tmp/update-latest.sh"
+reject env RELEASE_TAG=v2.0.0 PATH="$task_tmp/mock-bin:$PATH" bash "$task_tmp/update-latest.sh"
+[[ ! -e "$GH_CALLS" ]] || fail 'Failed Latest check still edited release'
+unset LATEST_RELEASES_JSON
+cd "$root"
 
 # A local bare remote proves normal push, no duplicate commit and racing edits.
 mkdir -p "$task_tmp/publish/.build/release" "$task_tmp/seed/Formula"
